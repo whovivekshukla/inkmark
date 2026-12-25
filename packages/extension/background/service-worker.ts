@@ -13,6 +13,16 @@ function updateBadge(tabId: number, clipped: boolean): void {
   void chrome.action.setBadgeBackgroundColor({ tabId, color: '#16a34a' })
 }
 
+// ─── Safe tab messaging ────────────────────────────────────────────────────
+
+async function safeSendMessage(tabId: number, message: unknown): Promise<void> {
+  try {
+    await chrome.tabs.sendMessage(tabId, message)
+  } catch (err) {
+    // Tab was closed or doesn't exist — non-critical, silently ignore
+  }
+}
+
 // ─── Highlight mapping ─────────────────────────────────────────────────────
 
 function toRestorePayload(highlights: HighlightWithUserModel[], currentUserId: string): HighlightForRestore[] {
@@ -57,7 +67,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
 
     if (clipStatus.clipped) {
       // Notify content script that this page is clipped (enables highlight toolbar)
-      void chrome.tabs.sendMessage(tabId, { type: 'PAGE_CLIPPED' })
+      await safeSendMessage(tabId, { type: 'PAGE_CLIPPED' })
 
       // Fetch highlights (cache first)
       let highlights = await getCachedHighlights<HighlightWithUserModel>(pageUrl)
@@ -67,7 +77,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
       }
 
       if (highlights.length > 0) {
-        void chrome.tabs.sendMessage(tabId, {
+        await safeSendMessage(tabId, {
           type: 'RESTORE_HIGHLIGHTS',
           highlights: toRestorePayload(highlights, userId),
         })
@@ -177,7 +187,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         await setCachedClipStatus(pageUrl, { clipped: true, clipId: clip.id })
         if (tabId) {
           updateBadge(tabId, true)
-          void chrome.tabs.sendMessage(tabId, { type: 'PAGE_CLIPPED' })
+          await safeSendMessage(tabId, { type: 'PAGE_CLIPPED' })
         }
         sendResponse({ success: true, clipId: clip.id })
       } catch (err) {
@@ -273,7 +283,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         // Tell the originating tab to strip all highlight marks from the page
         if (tabId) {
           updateBadge(tabId, false)
-          void chrome.tabs.sendMessage(tabId, { type: 'REMOVE_ALL_HIGHLIGHTS' })
+          await safeSendMessage(tabId, { type: 'REMOVE_ALL_HIGHLIGHTS' })
         }
 
         sendResponse({ success: true })

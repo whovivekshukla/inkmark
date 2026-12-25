@@ -251,14 +251,20 @@ function showToolbar(range: Range): void {
     const text = selection?.toString().trim() ?? ''
     if (text.length < 3) return
 
-    // Optimistic UI — mark immediately
+    const contextBefore = getContext(range, 50, 'before')
+    const contextAfter = getContext(range, 50, 'after')
+
+    // Optimistic UI — mark immediately with robust wrapping
     let mark: HTMLElement | null = null
     try {
       mark = document.createElement('mark')
       mark.className = `${HIGHLIGHT_CLASS} ${HIGHLIGHT_OWN_CLASS}`
       mark.dataset.username = currentUsername
       mark.dataset.createdAt = new Date().toISOString()
-      range.surroundContents(mark)
+
+      const contents = range.extractContents()
+      mark.appendChild(contents)
+      range.insertNode(mark)
     } catch {
       selection?.removeAllRanges()
       showToast("Couldn't highlight this selection")
@@ -266,9 +272,6 @@ function showToolbar(range: Range): void {
     }
 
     selection?.removeAllRanges()
-
-    const contextBefore = getContext(range, 50, 'before')
-    const contextAfter = getContext(range, 50, 'after')
 
     chrome.runtime.sendMessage(
       {
